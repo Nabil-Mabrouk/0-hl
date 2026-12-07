@@ -2,9 +2,17 @@ FROM python:3.12-slim
 
 WORKDIR /app
 
-COPY requirements.txt .
+# Mêmes dépendances métier qu'en production (voir Dockerfile).
+COPY apt.domain.txt /tmp/apt.domain.txt
+RUN pkgs="$(sed -e 's/#.*//' -e 's/[[:space:]]//g' /tmp/apt.domain.txt | grep -v '^$' || true)" && \
+    if [ -n "$pkgs" ]; then \
+        apt-get update && apt-get install -y --no-install-recommends $pkgs && \
+        rm -rf /var/lib/apt/lists/*; \
+    fi
+
+COPY requirements.txt requirements.domain.txt ./
 RUN pip install --no-cache-dir --upgrade pip && \
-    pip install --no-cache-dir -r requirements.txt
+    pip install --no-cache-dir -r requirements.txt -r requirements.domain.txt
 
 COPY . .
 

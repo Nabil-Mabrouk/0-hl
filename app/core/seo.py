@@ -18,10 +18,13 @@ modèles — `access_role == anonymous` pour un tutorial (pages publiques), et
 
 from __future__ import annotations
 
+import importlib
+import inspect
+import logging
 from dataclasses import dataclass
 from xml.sax.saxutils import escape, quoteattr
 
-from fastapi import APIRouter, Depends, Response
+from fastapi import APIRouter, Depends, Request, Response
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -30,6 +33,7 @@ from app.core.database import get_db
 
 router = APIRouter()
 settings = get_settings()
+logger = logging.getLogger(__name__)
 
 _SITEMAP_NS = "http://www.sitemaps.org/schemas/sitemap/0.9"
 _XHTML_NS = "http://www.w3.org/1999/xhtml"
@@ -99,9 +103,40 @@ def _render_sitemap(urls: list[SeoUrl]) -> str:
     return "\n".join(lines) + "\n"
 
 
+async def _domain_urls(db: AsyncSession) -> list[SeoUrl]:
+    """Pages publiques déclarées par le projet (`app/domain/seo.py`, 2026-12-07).
+
+    Point d'extension « à vous » : `public_paths(db)` renvoie des chemins
+    (`"/radio"`) ou des couples `(chemin, lastmod)`. Seuls les chemins relatifs
+    du site sont retenus. Absent (projet antérieur) ou en erreur, il est ignoré :
+    le sitemap du châssis doit toujours répondre.
+    """
+    try:
+        domain_seo = importlib.import_module("app.domain.seo")
+    except ImportError:
+        return []
+    public_paths = getattr(domain_seo, "public_paths", None)
+    if public_paths is None:
+        return []
+    try:
+        items = public_paths(db)
+        if inspect.isawaitable(items):
+            items = await items
+    except Exception:  # noqa: BLE001 — un bug du projet ne doit pas casser le sitemap
+        logger.exception("app.domain.seo.public_paths a échoué : pages du projet ignorées")
+        return []
+    urls: list[SeoUrl] = []
+    for item in items or []:
+        path, lastmod = (item, None) if isinstance(item, str) else (item[0], item[1])
+        if isinstance(path, str) and path.startswith("/") and not path.startswith("//"):
+            urls.append(SeoUrl(path=path, lastmod=str(lastmod) if lastmod else None))
+    return urls
+
+
 @router.get("/sitemap.xml")
 async def sitemap(db: AsyncSession = Depends(get_db)) -> Response:
     urls = _static_urls()
+    urls += await _domain_urls(db)
 
     if settings.module_tutorials:
         from app.core.models import UserRole
@@ -125,20 +160,32 @@ async def sitemap(db: AsyncSession = Depends(get_db)) -> Response:
     return Response(content=_render_sitemap(urls), media_type="application/xml")
 
 
+# Surfaces privées : jamais explorées (et `noindex` côté frontend, composant
+# SEO du châssis — Chap 10 §Indexation sélective).
+PRIVATE_PATHS: tuple[str, ...] = (
+    "/api/",
+    "/admin",
+    "/login",
+    "/account",
+    "/change-password",
+    "/forgot-password",
+    "/reset-password",
+    "/invite",
+)
+
+
 @router.get("/robots.txt")
-async def robots() -> Response:
-    # Autorise l'exploration du contenu public, bloque l'API et les surfaces
-    # privées (login, admin) — cohérent avec le noindex des pages non publiques
-    # côté frontend (Chap 10 §Indexation sélective).
-    body = "\n".join(
-        [
-            "User-agent: *",
-            "Allow: /",
-            "Disallow: /api/",
-            "Disallow: /login",
-            "Disallow: /admin",
-            f"Sitemap: {_abs('/sitemap.xml')}",
-            "",
-        ]
-    )
+async def robots(request: Request) -> Response:
+    # Ce backend sert robots.txt à DEUX hôtes (audit SEO 2026-12-07) : le
+    # domaine public, via un routeur Traefik dédié (avant, `serve` y renvoyait
+    # la page d'accueil en HTML : aucun moteur ne trouvait le sitemap), et
+    # api.<domaine>, qui ne doit jamais être indexé (JSON, /health).
+    host = request.headers.get("host", "").split(":")[0].lower()
+    if host.startswith("api."):
+        body = "User-agent: *\nDisallow: /\n"
+    else:
+        lines = ["User-agent: *", "Allow: /"]
+        lines += [f"Disallow: {path}" for path in PRIVATE_PATHS]
+        lines += [f"Sitemap: {_abs('/sitemap.xml')}", ""]
+        body = "\n".join(lines)
     return Response(content=body, media_type="text/plain")

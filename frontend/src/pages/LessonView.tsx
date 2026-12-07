@@ -6,6 +6,7 @@ import remarkGfm from "remark-gfm";
 import { apiFetch } from "../api";
 import TutorialSidebar, { type LessonSummary } from "../components/learn/TutorialSidebar";
 import "../learn.css";
+import SEO from "../components/seo/SEO";
 
 interface LessonData {
   id: number;
@@ -103,6 +104,7 @@ export default function LessonView() {
 
   return (
     <div className="tutorial-shell">
+      <SEO title={tutorial ? `${lesson!.title} · ${tutorial.title}` : lesson!.title} />
       {sidebar}
       <article className="tutorial-content">
         {sorted.length > 0 && (

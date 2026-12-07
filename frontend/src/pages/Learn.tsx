@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { apiFetch } from "../api";
 import "../learn.css";
+import SEO from "../components/seo/SEO";
 
 interface Tutorial {
   id: number;
@@ -26,6 +27,7 @@ export default function Learn() {
 
   return (
     <section className="learn-catalogue">
+      <SEO title={t("learn.title")} />
       <h1>{t("learn.title")}</h1>
       <ul>
         {tutorials.map((tut) => (

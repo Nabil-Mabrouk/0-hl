@@ -142,6 +142,18 @@ et vérifier `stop_requested` entre ses propres étapes si un cycle peut durer
 plusieurs dizaines de secondes, plutôt que de compter uniquement sur les
 90 secondes de `stop_grace_period` avant SIGKILL.
 
+**File de jobs** : pour traiter des jobs à la demande, réduisez
+`WORKER_INTERVAL_SECONDS` (ex. 10) et faites renvoyer **`False`** à
+`run_cycle` quand il n'avait rien à traiter : ce cycle n'est alors pas
+enregistré dans l'audit (tout autre retour, `None` compris, l'est). Les
+exécutions terminées de plus de `WORKER_RUN_RETENTION_DAYS` jours (30 par
+défaut) sont purgées automatiquement. Un seul conteneur worker : traitement
+séquentiel (`FOR UPDATE SKIP LOCKED` sur votre table de jobs reste conseillé).
+
+**Mémoire** : le conteneur worker est plafonné à 1g sans swap
+(`project.worker_memory` dans `.copier-answers.yml`, puis `copier update`). Au
+delà, seul le worker est tué puis relancé : découpez les traitements lourds.
+
 **Ne touchez pas** : `app/modules/worker/*` (mécanique châssis : recovery au
 boot, boucle, audit) — seul `app/domain/worker_cycle.py` vous appartient.
 

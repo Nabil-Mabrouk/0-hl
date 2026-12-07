@@ -17,9 +17,13 @@ FROM python:3.12-slim AS builder
 
 WORKDIR /app
 
-COPY requirements.txt .
+# requirements.domain.txt : dépendances Python MÉTIER du projet (fichier « à
+# vous », jamais réécrit par copier update — AGENTS.md). Installées avec celles
+# du châssis dans la même passe pip : un conflit de versions échoue au build,
+# pas en production.
+COPY requirements.txt requirements.domain.txt ./
 RUN pip install --no-cache-dir --upgrade pip && \
-    pip install --no-cache-dir --user -r requirements.txt
+    pip install --no-cache-dir --user -r requirements.txt -r requirements.domain.txt
 
 # ── Stage 2 : production ─────────────────────────────────────────────────────
 FROM python:3.12-slim AS production
@@ -27,6 +31,23 @@ FROM python:3.12-slim AS production
 # Règle d'or du Chap 21 : jamais de conteneur en root. appuser n'a aucun droit
 # d'écriture sur le code qu'il exécute — une faille applicative reste confinée.
 RUN groupadd -r appuser && useradd -r -g appuser appuser
+
+# apt.domain.txt : paquets SYSTÈME métier du projet (ex. ffmpeg), un par ligne,
+# commentaires # permis. Fichier « à vous », jamais réécrit par copier update.
+# Vide = aucune installation (image inchangée). Noms validés : une ligne qui
+# n'est pas un nom de paquet Debian fait échouer le build plutôt que d'être
+# passée telle quelle au shell.
+COPY apt.domain.txt /tmp/apt.domain.txt
+RUN pkgs="$(sed -e 's/#.*//' -e 's/[[:space:]]//g' /tmp/apt.domain.txt | grep -v '^$' || true)" && \
+    if [ -n "$pkgs" ]; then \
+        if printf '%s\n' $pkgs | grep -qvE '^[a-z0-9][a-z0-9.+-]*$'; then \
+            echo "apt.domain.txt : nom de paquet invalide" >&2; exit 1; \
+        fi; \
+        apt-get update && \
+        apt-get install -y --no-install-recommends $pkgs && \
+        rm -rf /var/lib/apt/lists/*; \
+    fi && \
+    rm /tmp/apt.domain.txt
 
 WORKDIR /app
 

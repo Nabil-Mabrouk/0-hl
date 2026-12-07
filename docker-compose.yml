@@ -114,6 +114,16 @@ services:
       - "traefik.http.routers.signuplimit-0-hl.priority=100"
       - "traefik.http.routers.signuplimit-0-hl.middlewares=signuplimit-0-hl"
       - "traefik.http.routers.signuplimit-0-hl.service=backend-0-hl"
+      # robots.txt et sitemap.xml sur le DOMAINE PUBLIC (audit SEO 2026-12-07).
+      # Le backend les génère, mais seul api.<domaine> l'atteignait : sur le
+      # domaine public, `serve` (SPA) renvoyait la page d'accueil en HTML, et
+      # aucun moteur ne trouvait le sitemap. Routeur sur l'hôte du FRONTEND,
+      # plus prioritaire que le routeur frontend, servi par le backend.
+      - "traefik.http.routers.seo-0-hl.rule=Host(`0-hl.com`) && (Path(`/robots.txt`) || Path(`/sitemap.xml`))"
+      - "traefik.http.routers.seo-0-hl.entrypoints=websecure"
+      - "traefik.http.routers.seo-0-hl.tls.certresolver=letsencrypt"
+      - "traefik.http.routers.seo-0-hl.priority=100"
+      - "traefik.http.routers.seo-0-hl.service=backend-0-hl"
     networks:
       - proxy-net
       - internal-net
@@ -198,6 +208,12 @@ services:
     # un redeploy (déclenché à CHAQUE push, pas seulement ceux qui touchent
     # le worker : docker compose up -d --build reconstruit tous les services).
     stop_grace_period: 90s
+    # Plafond mémoire (project.worker_memory, défaut 1g, 2026-11-29) : la RAM
+    # du VPS est partagée par toute la flotte. memswap_limit = mem_limit : pas
+    # de swap pour ce conteneur — au-delà, seul le worker est tué (et relancé),
+    # jamais le Postgres partagé ni un autre projet.
+    mem_limit: 1g
+    memswap_limit: 1g
     # Le Dockerfile sonde localhost:8000/health (process gunicorn) — worker ne
     # sert aucun port HTTP, cette sonde échouerait toujours sans ce disable.
     healthcheck:

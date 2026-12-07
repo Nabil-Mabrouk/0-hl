@@ -3,6 +3,7 @@ import { Link, Navigate, useParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { apiFetch } from "../api";
 import "../learn.css";
+import SEO from "../components/seo/SEO";
 
 interface LessonSummary {
   id: number;
@@ -62,6 +63,7 @@ export default function TutorialDetail() {
       <Link to="/learn" className="tutorial-sidebar-back">
         {t("learn.detail.back")}
       </Link>
+      <SEO title={tutorial.title} />
       <h1>{tutorial.title}</h1>
       <p className="empty">{t("learn.empty")}</p>
     </section>

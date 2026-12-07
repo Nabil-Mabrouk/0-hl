@@ -49,6 +49,17 @@ accroc, quoi que vous ayez changé par ailleurs.
   `POST /api/<nom>/register`** (un seul segment, ex. `/api/fynd/register`) :
   c'est ce chemin que Traefik limite à 5 req/min par IP en production. Sous
   un autre nom, la création de comptes ne serait limitée par rien.
+- `requirements.domain.txt` et `apt.domain.txt` — vos dépendances métier,
+  Python et paquets système Debian (ex. `ffmpeg`). Lues par le `Dockerfile`
+  du châssis (production et développement), jamais réécrites par
+  `copier update`. **N'ajoutez jamais** de dépendance dans `requirements.txt`
+  ni dans le `Dockerfile` : ils sont châssis. Chaque paquet pèse sur la RAM et
+  l'image d'un serveur partagé par toute la flotte : seulement le nécessaire.
+- Fichiers persistants (uploads, médias) : écrivez-les sous `/data`
+  (`GITSKY_DATA_DIR`). **Ce projet n'a pas
+  de volume de données** : tout fichier écrit sous `/data` peut être perdu à
+  un redéploiement et n'est pas visible du worker. Demandez à l'opérateur
+  d'activer `project.data_volume` avant de stocker des fichiers.
 - `alembic/domain/versions/` — les migrations de vos modèles métier.
   `create_all` ne tourne qu'en développement : sans migration, une table
   métier n'existe **jamais** en production. Après chaque modification de
@@ -122,6 +133,33 @@ appel LLM passe par le `llm-proxy` partagé (LiteLLM, compatible OpenAI).
 - **Coût et budget** : `GET /key/info` (même jeton) donne la dépense et le
   budget restant ; budget épuisé = erreur HTTP 400 `budget_exceeded`, à
   traiter comme un arrêt propre, pas comme une panne à réessayer.
+
+## Référencement (SEO) — Chap 10
+
+Le châssis fournit le socle ; le contenu et les pages publiques sont à vous.
+
+- **Identité du site** : `project.title`, `project.tagline`,
+  `project.description` et `project.og_image` (`.copier-answers.yml`,
+  modifiés par l'opérateur puis `copier update`) alimentent le `<title>`, la
+  description et l'Open Graph d'`index.html` — ce que voient les robots sans
+  JavaScript et les aperçus de partage. Actuellement : titre
+  « 0-hl — Paper trading agents, traced ».
+- **Chaque page publique** que vous créez déclare son titre (et si possible
+  sa description) avec le composant du châssis :
+  `import SEO from "../components/seo/SEO";` puis
+  `<SEO title="Le classement" description="Les 50 titres les plus écoutés." />`.
+  Le nom du site est ajouté automatiquement. N'écrivez jamais `document.title`
+  ni de balise `<meta>` à la main : le composant remet les valeurs à chaque
+  navigation et les vôtres seraient écrasées ou dupliquées.
+- **Pages privées** : `/admin`, `/login`, `/account`, `/change-password`,
+  `/forgot-password`, `/reset-password`, `/invite` reçoivent `noindex`
+  automatiquement. Toute autre page privée que vous créez : `<SEO noindex />`.
+- **Sitemap** : déclarez vos pages publiques dans `app/domain/seo.py`
+  (`public_paths(db)`, fichier à vous) — sinon les moteurs ne les découvrent
+  pas. `robots.txt` et `sitemap.xml` sont servis par le châssis sur le domaine
+  public ; ne les recréez pas dans `frontend/public/`.
+- **Contenu** : un vrai `<h1>` par page, du texte réel sur la landing (une
+  landing de quelques mots ne sera jamais bien classée).
 
 ## Contrat de déploiement
 

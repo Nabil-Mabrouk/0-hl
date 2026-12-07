@@ -126,6 +126,9 @@ class Settings(BaseSettings):
     # (module_worker uniquement). Défaut 1h — une valeur de configuration
     # arbitraire côté chassis, ajustable en .env sans rebuild.
     worker_interval_seconds: int = 3600
+    # Rétention de l'audit WorkerRun (runner.py) : les exécutions terminées
+    # plus vieilles sont purgées, au plus une fois par heure (2026-11-29).
+    worker_run_retention_days: int = 30
 
     # Table de version de la chaîne Alembic `domain` (app/domain/). Réglable
     # pour les projets qui avaient ajouté cette chaîne à la main sous un autre

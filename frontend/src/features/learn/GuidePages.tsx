@@ -3,7 +3,8 @@
 import { useEffect, useState, type ReactNode } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
-import { Link, useParams } from "react-router-dom";
+import { Link, useParams, useLocation } from "react-router-dom";
+import { applySeo } from "../../components/seo/SEO";
 import { apiFetch } from "../../api";
 import { useAuth } from "../../context/AuthContext";
 import { DASH, fmtTime } from "../shared/format";
@@ -39,8 +40,12 @@ function useJson<T>(url: string): { data: T | null; status: "loading" | "ok" | "
   return state;
 }
 
+// Titre « X · 0-hl » via le composant SEO du châssis (Chap 10) : met aussi à
+// jour og:title et le canonical ; SeoDefaults remet les valeurs par défaut à
+// chaque navigation, d'où l'absence de nettoyage.
 function useTitle(title: string) {
-  useEffect(() => { const before = document.title; document.title = `${title} · 0-hl`; return () => { document.title = before; }; }, [title]);
+  const { pathname } = useLocation();
+  useEffect(() => { applySeo(pathname, { title }); }, [pathname, title]);
 }
 
 const date = (iso: string | null | undefined) => (iso ? new Date(iso).toISOString().slice(0, 10) : DASH);

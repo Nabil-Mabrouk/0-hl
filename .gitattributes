@@ -10,3 +10,6 @@
 # Entrées Docker : lues par le démon Linux.
 Dockerfile*      text eol=lf
 .dockerignore    text eol=lf
+
+# Dépendances métier lues par le Dockerfile (requirements.domain.txt, apt.domain.txt).
+*.domain.txt     text eol=lf
